@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Advanced Kitchen Simulation</title>
+    <style>
+        body { font-family: Arial; background: #222; color: white; text-align: center; }
+        .panel { background: rgba(255,255,255,0.1); padding: 20px; margin: 20px auto; width: 300px; border-radius: 15px; }
+        button { margin: 5px; padding: 8px 12px; cursor: pointer; border-radius: 5px; }
+        .toast-btn { background: orange; }
+        .cancel-btn { background: crimson; color: white; }
+        .start-btn { background: limegreen; }
+        .emergency { background: darkred; color: white; font-size: 16px; padding: 10px 20px; }
+        canvas { margin-top: 10px; background: rgba(0,0,0,0.2); border-radius: 50%; }
+    </style>
+</head>
+<body>
+
+<h1>🔥 Kitchen Simulation</h1>
+
+<!-- TOASTER -->
+<div class="panel">
+    <h2>🍞 Toaster</h2>
+    <p id="toasterStatus">Idle</p>
+    <canvas id="toasterCircle" width="120" height="120"></canvas>
+    <br>
+    <button class="toast-btn" onclick="startToaster()">Toast</button>
+    <button class="cancel-btn" onclick="cancelToaster()">Cancel</button>
+</div>
+
+<!-- OVEN -->
+<div class="panel">
+    <h2>🔥 Oven</h2>
+    Target: <input type="number" id="targetTemp" value="150">
+    Mode:
+    <select id="mode">
+        <option value="OFF">OFF</option>
+        <option value="BAKE">BAKE</option>
+        <option value="GRILL">GRILL</option>
+        <option value="BOTH">BOTH</option>
+    </select>
+    <br>
+    <button class="start-btn" onclick="startOven()">Start Oven</button>
+    <button class="start-btn" onclick="stopOven()">Stop Oven</button>
+
+    <p id="ovenTemp">Current Temp: 0</p>
+    <canvas id="ovenCircle" width="120" height="120"></canvas>
+</div>
+
+<!-- EMERGENCY -->
+<button class="emergency" onclick="emergencyShutdown()">🚨 EMERGENCY SHUTDOWN</button>
+
+<script>
+function drawCircle(canvasId, percent, text) {
+    const canvas = document.getElementById(canvasId);
+    const ctx = canvas.getContext("2d");
+    const radius = canvas.width/2 - 10;
+    const center = canvas.width/2;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // background circle
+    ctx.beginPath();
+    ctx.arc(center, center, radius, 0, 2*Math.PI);
+    ctx.fillStyle = "rgba(255,255,255,0.1)";
+    ctx.fill();
+
+    // progress arc
+    ctx.beginPath();
+    ctx.arc(center, center, radius, -Math.PI/2, -Math.PI/2 + 2*Math.PI*percent/100);
+    ctx.strokeStyle = "lime";
+    ctx.lineWidth = 10;
+    ctx.stroke();
+
+    // text
+    ctx.fillStyle = "white";
+    ctx.font = "16px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, center, center);
+}
+
+// ---------------- TOASTER ----------------
+function startToaster() {
+    fetch("/toaster/start", { method: "POST" });
+    document.getElementById("toasterStatus").innerText = "Toasting...";
+    let elapsed = 0;
+    const total = 45;
+    const interval = setInterval(() => {
+        elapsed++;
+        drawCircle("toasterCircle", (elapsed/total*100), `${total-elapsed}s`);
+        if(elapsed>=total){ 
+            clearInterval(interval); 
+            document.getElementById("toasterStatus").innerText = "Toast Ready!";
+            drawCircle("toasterCircle", 100, "Done");
+        }
+    },1000);
+}
+
+function cancelToaster() {
+    fetch("/toaster/cancel", { method: "POST" });
+    document.getElementById("toasterStatus").innerText = "Cancelled";
+    drawCircle("toasterCircle", 0, "0s");
+}
+
+// ---------------- OVEN ----------------
+function startOven() {
+    let target = document.getElementById("targetTemp").value;
+    let mode = document.getElementById("mode").value;
+    fetch("/oven/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target, mode })
+    });
+}
+
+function stopOven() {
+    fetch("/oven/stop", { method: "POST" });
+}
+
+// Poll oven temperature every second
+setInterval(() => {
+    fetch("/oven/status")
+    .then(res => res.json())
+    .then(data => {
+        document.getElementById("ovenTemp").innerText = "Current Temp: " + data.temp;
+        const target = parseInt(document.getElementById("targetTemp").value);
+        const percent = (data.temp/target*100);
+        drawCircle("ovenCircle", percent>100?100:percent, data.temp + "°C");
+    });
+},1000);
+
+// ---------------- EMERGENCY ----------------
+function emergencyShutdown() {
+    fetch("/emergency", { method: "POST" });
+    document.getElementById("toasterStatus").innerText = "Idle";
+    drawCircle("toasterCircle",0,"0s");
+    document.getElementById("ovenTemp").innerText = "Current Temp: 0";
+    drawCircle("ovenCircle",0,"0°C");
+}
+</script>
+
+</body>
+</html>

@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Advanced Kitchen Simulation</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial;
+            background: linear-gradient(135deg, #141e30, #243b55);
+            color: white;
+            text-align: center;
+        }
+
+        h1 { margin-top: 20px; }
+
+        .container {
+            width: 900px;
+            margin: auto;
+        }
+
+        .panel {
+            background: rgba(255,255,255,0.1);
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+        }
+
+        button {
+            padding: 8px 15px;
+            margin: 5px;
+            border-radius: 6px;
+            border: none;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .toast-btn { background: orange; }
+        .cancel-btn { background: crimson; color: white; }
+        .start-btn { background: limegreen; }
+        .emergency { background: darkred; color: white; font-size: 16px; }
+
+        .progress-bar {
+            width: 100%;
+            background: rgba(255,255,255,0.2);
+            border-radius: 10px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+
+        .progress {
+            height: 18px;
+            width: 0%;
+            background: lime;
+            transition: width 0.2s;
+        }
+
+        canvas {
+            background: white;
+            border-radius: 10px;
+            margin-top: 15px;
+        }
+
+        input, select {
+            padding: 5px;
+            border-radius: 5px;
+            border: none;
+        }
+    </style>
+</head>
+<body>
+
+<h1>🔥 Advanced Kitchen Simulation</h1>
+
+<div class="container">
+
+    <!-- TOASTER -->
+    <div class="panel">
+        <h2>🍞 Toaster</h2>
+        <p id="toasterStatus">Idle</p>
+
+        <div class="progress-bar">
+            <div id="toasterProgress" class="progress"></div>
+        </div>
+
+        <button class="toast-btn" onclick="toaster.start()">Toast</button>
+        <button class="cancel-btn" onclick="toaster.cancel()">Cancel</button>
+    </div>
+
+    <!-- OVEN -->
+    <div class="panel">
+        <h2>🔥 Oven</h2>
+
+        Heat:
+        <input type="number" id="targetTemp" value="10">
+
+        Mode:
+        <select id="mode">
+            <option value="OFF">OFF</option>
+            <option value="BAKE">BAKE</option>
+            <option value="GRILL">GRILL</option>
+            <option value="BOTH">BOTH</option>
+        </select>
+
+        <button class="start-btn" onclick="oven.start()">Start Oven</button>
+
+        <p id="ovenTemp">Current Temp: 0</p>
+
+        <div class="progress-bar">
+            <div id="ovenProgress" class="progress"></div>
+        </div>
+
+        <canvas id="tempChart" width="800" height="300"></canvas>
+    </div>
+
+    <button class="emergency" onclick="emergencyShutdown()">
+        🚨 EMERGENCY SHUTDOWN
+    </button>
+
+</div>
+
+<script>
+
+// ================= BASE CLASS =================
+class Appliance {
+    constructor() {
+        this.running = false;
+    }
+
+    stop() {
+        this.running = false;
+    }
+}
+
+// ================= TOASTER =================
+class Toaster extends Appliance {
+    constructor() {
+        super();
+        this.elapsed = 0;
+    }
+
+    start() {
+        if (this.running) return;
+
+        this.running = true;
+        this.elapsed = 0;
+
+        document.getElementById("toasterStatus").innerText = "Toasting...";
+
+        this.interval = setInterval(() => {
+
+            this.elapsed++;
+            let percent = (this.elapsed / 45) * 100;
+            document.getElementById("toasterProgress").style.width = percent + "%";
+
+            if (this.elapsed >= 45) {
+                this.finish();
+            }
+
+        }, 1000);
+    }
+
+    finish() {
+        clearInterval(this.interval);
+        this.running = false;
+        document.getElementById("toasterStatus").innerText = "Toast Ready!";
+        document.getElementById("toasterProgress").style.width = "0%";
+    }
+
+    cancel() {
+        clearInterval(this.interval);
+        this.running = false;
+        document.getElementById("toasterStatus").innerText = "Cancelled";
+        document.getElementById("toasterProgress").style.width = "0%";
+    }
+}
+
+// ================= OVEN =================
+class Oven extends Appliance {
+    constructor() {
+        super();
+        this.currentTemp = 0;
+    }
+
+    start() {
+        if (this.running) return;
+        this.running = true;
+
+        let target = parseInt(document.getElementById("targetTemp").value);
+
+        this.interval = setInterval(() => {
+
+            let mode = document.getElementById("mode").value;
+
+            if (mode === "BAKE") this.currentTemp += 2;
+            else if (mode === "GRILL") this.currentTemp += 3;
+            else if (mode === "BOTH") this.currentTemp += 5;
+            else if (mode === "OFF" && this.currentTemp > 0) this.currentTemp -= 1;
+
+            if (this.currentTemp >= target && mode !== "OFF") {
+                document.getElementById("mode").value = "OFF";
+            }
+
+            if (this.currentTemp < 0) this.currentTemp = 0;
+
+            document.getElementById("ovenTemp").innerText =
+                "Current Temp: " + this.currentTemp;
+
+            let percent = (this.currentTemp / target) * 100;
+            document.getElementById("ovenProgress").style.width = percent + "%";
+
+            updateChart(this.currentTemp);
+
+        }, 1000);
+    }
+
+    stop() {
+        super.stop();
+        clearInterval(this.interval);
+    }
+}
+
+// ================= CHART =================
+const ctx = document.getElementById("tempChart").getContext("2d");
+
+const chart = new Chart(ctx, {
+    type: "line",
+    data: {
+        labels: [],
+        datasets: [{
+            label: "Temperature",
+            data: [],
+            borderColor: "red",
+            borderWidth: 2,
+            fill: false
+        }]
+    },
+    options: {
+        animation: false,
+        scales: {
+            y: { beginAtZero: true }
+        }
+    }
+});
+
+let timeCounter = 0;
+
+function updateChart(temp) {
+    chart.data.labels.push(timeCounter++);
+    chart.data.datasets[0].data.push(temp);
+    chart.update();
+}
+
+// ================= INITIALIZE =================
+const toaster = new Toaster();
+const oven = new Oven();
+
+function emergencyShutdown() {
+    toaster.cancel();
+    oven.stop();
+
+    document.getElementById("mode").value = "OFF";
+    document.getElementById("ovenTemp").innerText = "Current Temp: 0";
+    document.getElementById("ovenProgress").style.width = "0%";
+}
+
+</script>
+
+</body>
+</html>
